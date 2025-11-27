@@ -1,0 +1,56 @@
+{
+  "name": "@edgeone/sveltekit",
+  "version": "1.0.0",
+  "description": "A SvelteKit adapter that creates an EdgeOne Pages app.",
+  "keywords": [
+    "adapter",
+    "deploy",
+    "hosting",
+    "svelte",
+    "sveltekit",
+    "tencent",
+    "edgeone"
+  ],
+  "license": "MIT",
+  "homepage": "https://pages.edgeone.ai/document/framework-sveltekit",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "index.d.ts",
+  "files": [
+    "files",
+    "index.js",
+    "index.d.ts"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "dev": "rollup -cw",
+    "build": "rollup -c",
+    "check": "tsc",
+    "lint": "prettier --check .",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@sveltejs/kit": "^2.4.0",
+    "@vercel/nft": "^0.30.0"
+  },
+  "devDependencies": {
+    "@rollup/plugin-commonjs": "^28.0.1",
+    "@rollup/plugin-json": "^6.1.0",
+    "@rollup/plugin-node-resolve": "^16.0.0",
+    "@types/node": "^20.19.0",
+    "rollup": "^4.14.2",
+    "typescript": "^5.3.3"
+  },
+  "peerDependencies": {
+    "@sveltejs/kit": "^2.4.0"
+  }
+}
