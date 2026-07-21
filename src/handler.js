@@ -3,6 +3,7 @@ import { manifest } from 'MANIFEST';
 import { Server } from 'SERVER';
 import { getRequest, createReadableStream } from '@sveltejs/kit/node';
 import process from 'node:process';
+import { applyIsr, handleRevalidate, REVALIDATE_ENDPOINT } from './isr.js';
 
 const server = new Server(manifest);
 
@@ -23,12 +24,22 @@ export async function handler(req) {
     bodySizeLimit: Infinity,
   });
 
-  return server.respond(request, {
+  const { pathname } = new URL(request.url);
+
+  // On-demand ISR revalidation endpoint (purges CDN cache).
+  if (pathname === REVALIDATE_ENDPOINT && request.method === 'POST') {
+    return handleRevalidate(req, await request.text());
+  }
+
+  const response = await server.respond(request, {
     platform: { req },
     getClientAddress: () => {
       return /** @type {string} */ (req.headers['eo-connecting-ip']) || '';
     },
   });
+
+  // ISR: tag cacheable responses with EdgeOne CDN cache directives.
+  return applyIsr(response, pathname, request.method);
 }
 
 /**

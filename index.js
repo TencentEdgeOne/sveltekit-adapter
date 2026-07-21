@@ -82,6 +82,9 @@ export default function () {
       builder.log.minor('Writing edgeone config file...');
       writeEdgeOneConfig(builder, serverDir);
 
+      builder.log.minor('Writing ISR manifests...');
+      writeIsrManifests(builder, serverDir);
+
       // clear tmp dir
       builder.rimraf(tmpDir);
     },
@@ -273,6 +276,69 @@ async function writeEdgeOneConfig(builder, serverDir) {
     routes,
   };
   writeFileSync(`${serverDir}/config.json`, JSON.stringify(config, null, 2), 'utf8');
+}
+
+/**
+ * Emit ISR metadata consumed by the runtime handler (src/isr.js):
+ *   - isr-manifest.json : [{ src, revalidate, tags }] — which routes the edge caches, and for how long
+ *   - tag-manifest.json : { tag: [routeIds] } — reverse index for on-demand tag revalidation
+ *
+ * ISR is declared per route via `export const config = { isr: { expiration, tags } }`.
+ * `expiration: false` (or omitted number) => cache until explicitly purged.
+ * @param {Builder2_4_0} builder
+ * @param {string} serverDir
+ */
+function writeIsrManifests(builder, serverDir) {
+  /** @type {{ src: string; revalidate: number | false; tags: string[]; path: string; score: number }[]} */
+  const entries = [];
+
+  for (const route of builder.routes) {
+    if (isPrerendered(route)) continue;
+
+    const isr = route.config && route.config.isr;
+    if (!isr) continue;
+
+    const expiration = 'expiration' in isr ? isr.expiration : isr.revalidate;
+    const revalidate = typeof expiration === 'number' ? expiration : false;
+    const tags = Array.isArray(isr.tags) ? isr.tags.map(String).filter(Boolean) : [];
+
+    // Score so the runtime's first-match wins the MOST specific pattern:
+    // catch-all (`[...rest]`) last, deeper paths first, fewer dynamic segments preferred.
+    const id = route.id || '';
+    const segs = id.split('/').filter(Boolean);
+    const dynamicCount = segs.filter((s) => s.includes('[')).length;
+    const score = (id.includes('[...') ? -10000 : 0) + segs.length * 10 - dynamicCount;
+
+    entries.push({
+      // Use the raw route regex source so the runtime can match the pathname exactly.
+      src: route.pattern.source,
+      revalidate,
+      tags,
+      path: route.id,
+      score,
+    });
+  }
+
+  entries.sort((a, b) => b.score - a.score);
+
+  /** @type {Record<string, string[]>} */
+  const tags = {};
+  for (const entry of entries) {
+    for (const tag of entry.tags) {
+      if (!tags[tag]) tags[tag] = [];
+      if (!tags[tag].includes(entry.path)) tags[tag].push(entry.path);
+    }
+  }
+
+  writeFileSync(
+    `${serverDir}/isr-manifest.json`,
+    JSON.stringify({ version: 1, routes: entries.map(({ src, revalidate, tags }) => ({ src, revalidate, tags })) }, null, 2),
+    'utf8',
+  );
+  writeFileSync(`${serverDir}/tag-manifest.json`, JSON.stringify({ version: 1, tags }, null, 2), 'utf8');
+  builder.log.minor(
+    `ISR: ${entries.length} route(s), ${Object.keys(tags).length} cache tag(s)`,
+  );
 }
 
 /** @param {import('@sveltejs/kit').RouteDefinition} route */
